@@ -1,16 +1,17 @@
 /*******************************************************************************
  * @file      app_motor_test.c
  * @author    Sunbinyuan（EEE2409036@xmu.edu.my）
- * @version   V1.0.0
+ * @version   V1.2.0
  * @date      2026-11-13
- * @brief     依次测试四个电机独立正反转, 再测试四轮同步正反转
+ * @brief     短时原地左右转向, 再进行短距离前进和后退测试
  *
- * @note      测试前必须架空四个车轮。上电等待1s, 每个动作运行2s,
- *           换向之间停止0.5s, 全流程25.5s且只执行一次。
- *           测试占空比40%, 避开有刷电机低占空比起动死区。
+ * @note      上电等待1s; 左转0.8s、停0.5s、右转0.8s、停0.5s;
+ *           前进1s、停0.5s、后退1s, 只执行一次。
+ *           测试占空比40%, 动作间保留停止段避免直接带载换向。
  *           流程结束后四路PWM清零且两个STBY拉低, 不自动重复。
  *
- * @history   V1.0.0 首版: 四路独立与同步非阻塞测试状态机     ---2026-11-13
+ * @history   V1.2.0 改为短距离转向与前后移动测试             ---2026-11-13
+ *            V1.0.0 首版: 四路独立与同步非阻塞测试状态机     ---2026-11-13
  ******************************************************************************/
 #include <stdio.h>
 #include "app_motor_test.h"
@@ -28,33 +29,26 @@ typedef struct
 
 #define DUTY_FWD       (MOTOR_TEST_DUTY_PERMILLE)
 #define DUTY_REV       (-MOTOR_TEST_DUTY_PERMILLE)
-#define RUN_MS         (MOTOR_TEST_RUN_MS)
+#define MOVE_MS        (MOTOR_TEST_MOVE_MS)
+#define TURN_MS        (MOTOR_TEST_TURN_MS)
 #define STOP_MS        (MOTOR_TEST_STOP_MS)
 
 static const MotorTestStep_t s_steps[] =
 {
     {{0, 0, 0, 0}, MOTOR_TEST_INITIAL_STOP_MS, 0U, "SAFE WAIT"},
-    {{DUTY_FWD, 0, 0, 0}, RUN_MS, 1U, "LF FORWARD"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "LF STOP"},
-    {{DUTY_REV, 0, 0, 0}, RUN_MS, 1U, "LF REVERSE"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "LF STOP"},
-    {{0, DUTY_FWD, 0, 0}, RUN_MS, 1U, "LR FORWARD"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "LR STOP"},
-    {{0, DUTY_REV, 0, 0}, RUN_MS, 1U, "LR REVERSE"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "LR STOP"},
-    {{0, 0, DUTY_FWD, 0}, RUN_MS, 1U, "RF FORWARD"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "RF STOP"},
-    {{0, 0, DUTY_REV, 0}, RUN_MS, 1U, "RF REVERSE"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "RF STOP"},
-    {{0, 0, 0, DUTY_FWD}, RUN_MS, 1U, "RR FORWARD"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "RR STOP"},
-    {{0, 0, 0, DUTY_REV}, RUN_MS, 1U, "RR REVERSE"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "RR STOP"},
+    /* 原地左转: 左轮反转, 右轮正转 */
+    {{DUTY_REV, DUTY_REV, DUTY_FWD, DUTY_FWD},
+     TURN_MS, 1U, "TURN LEFT"},
+    {{0, 0, 0, 0}, STOP_MS, 1U, "STOP"},
+    /* 原地右转: 左轮正转, 右轮反转 */
+    {{DUTY_FWD, DUTY_FWD, DUTY_REV, DUTY_REV},
+     TURN_MS, 1U, "TURN RIGHT"},
+    {{0, 0, 0, 0}, STOP_MS, 1U, "STOP"},
     {{DUTY_FWD, DUTY_FWD, DUTY_FWD, DUTY_FWD},
-     RUN_MS, 1U, "ALL FORWARD"},
-    {{0, 0, 0, 0}, STOP_MS, 1U, "ALL STOP"},
+     MOVE_MS, 1U, "SHORT FORWARD"},
+    {{0, 0, 0, 0}, STOP_MS, 1U, "STOP"},
     {{DUTY_REV, DUTY_REV, DUTY_REV, DUTY_REV},
-     RUN_MS, 1U, "ALL REVERSE"},
+     MOVE_MS, 1U, "SHORT REVERSE"},
     {{0, 0, 0, 0}, 0U, 0U, "TEST DONE"},
 };
 
@@ -119,8 +113,8 @@ void app_motor_test_init(uint32_t now_ms)
     s_step_index = 0U;
     s_step_start_ms = now_ms;
     s_finished = 0U;
-    printf("\r\n4-MOTOR DRIVER TEST, duty=40%%, wheels must be lifted\r\n");
-    printf("Sequence: LF/LR/RF/RR FWD-REV, then ALL FWD-REV, once\r\n");
+    printf("\r\n4-MOTOR TURN/MOVE TEST, duty=40%%\r\n");
+    printf("LEFT 0.8s, RIGHT 0.8s, FORWARD 1s, REVERSE 1s, once\r\n");
     motor_test_enter_step(s_step_index);
 }
 
