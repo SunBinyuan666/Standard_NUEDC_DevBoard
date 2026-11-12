@@ -1,10 +1,10 @@
 /*****************************************************************************
  * @file      bsp_motor.c
  * @author    Sunbinyuan（EEE2409036@xmu.edu.my）
- * @version   V1.0.0
- * @date      2026-11-12
+ * @version   V1.1.0
+ * @date      2026-11-13
  * @brief     两块 TB6612FNG 四路电机方向/PWM/安全使能驱动实现
- *           唯一允许直接写 PWM/方向脚/STBY 的模块（设计要求 §5.4）
+ *           唯一允许直接写 PWM/方向脚/STBY 的模块
  *
  * @hardware  STM32F103VET6 @72MHz
  *           TIM3 时钟=APB1定时器时钟=72MHz, PSC=0, ARR=3599
@@ -28,7 +28,8 @@
  * @note      TB6612FNG 真值表: IN1=0,IN2=0 → 滑行停止(coast);
  *           IN1=1,IN2=0 → 正转; IN1=0,IN2=1 → 反转。
  *           普通停止采用滑行(coast), 紧急停止用 CCR=0+STBY低。
- * @history   V1.0.0 首版: 四路独立输出+换向时序保护    ---2026-11-12
+ * @history   V1.1.0 测试版: PWM启动增加失败关断与错误返回   ---2026-11-13
+ *            V1.0.0 首版: 四路独立输出+换向时序保护         ---2026-11-12
  ******************************************************************************/
 #include <stddef.h>
 #include "stm32f1xx_hal.h"
@@ -78,16 +79,31 @@ extern TIM_HandleTypeDef htim3;
  * 描述     ： 启动 TIM3 四路 PWM(CCR已由CubeMX清零), 确认STBY为低
  * 输入     ： 无
  * 输出     ： 无
- * 返回     ： MOTOR_OK
+ * 返回     ： MOTOR_OK成功 / MOTOR_ERR_NOT_READY任一PWM启动失败
  **************************************/
 MotorErr_t bsp_motor_init(void)
 {
-    /* CCR 已在 MX_TIM3_Init 中清零(Pulse=0), 直接启动四通道 */
-    /* STBY 引脚由 MX_GPIO_Init 初始化为低(待机), 此处不再拉高 */
-    (void)HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_1);
-    (void)HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_2);
-    (void)HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3);
-    (void)HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_4);
+    /* CCR=0时启动四通道; 任一失败立即关断全部输出并报告未就绪 */
+    if (HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_1) != HAL_OK)
+    {
+        bsp_motor_emergency_stop();
+        return MOTOR_ERR_NOT_READY;
+    }
+    if (HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_2) != HAL_OK)
+    {
+        bsp_motor_emergency_stop();
+        return MOTOR_ERR_NOT_READY;
+    }
+    if (HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3) != HAL_OK)
+    {
+        bsp_motor_emergency_stop();
+        return MOTOR_ERR_NOT_READY;
+    }
+    if (HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_4) != HAL_OK)
+    {
+        bsp_motor_emergency_stop();
+        return MOTOR_ERR_NOT_READY;
+    }
     return MOTOR_OK;
 }
 
@@ -150,7 +166,7 @@ static void motor_apply_direction(const MotorChan_t *chan, int8_t dir)
  * 输入     ： motor_id - 电机编号; duty_permille - -1000~+1000
  * 输出     ： 无
  * 返回     ： MOTOR_OK / MOTOR_ERR_PARAM
- * 注意     ： 仅 motor_safety_task 调用。
+ * 注意     ： 仅 app_motor_test 调用。
  *            换向时序(§5.4 第4条): 先 PWM→0, 再改方向脚, 短延时后恢复。
  *            延时用忙等(MOTOR_DIR_CHANGE_DELAY_MS=5ms, CM3@72MHz
  *            空转循环近似), 换向期间任务独占电机输出, 不会与其他

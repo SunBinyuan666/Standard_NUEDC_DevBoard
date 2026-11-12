@@ -26,18 +26,10 @@ add_executable(${CMAKE_PROJECT_NAME})
 # 迁移的所有源文件、include 路径、宏定义在此子目录中
 add_subdirectory(cmake/stm32cubemx)
 
-# ---- 用户扩展区域 ----
+# ---- 用户扩展区域: 仅四电机驱动与单次测试 ----
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    # 循迹工程 App/BSP 模块(设计要求 §5.1 分层: App->BSP->HAL)
-    App/Src/app_trace_control.c
-    App/Src/app_vehicle.c
-    App/Src/app_safety.c
-    App/Src/app_log.c
-    App/Src/app_tasks.c
+    App/Src/app_motor_test.c
     BSP/Src/bsp_motor.c
-    BSP/Src/bsp_trace_sensor.c
-    BSP/Src/bsp_key.c
-    BSP/Src/bsp_status_led.c
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE

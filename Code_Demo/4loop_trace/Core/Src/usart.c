@@ -1,18 +1,36 @@
 /*****************************************************************************
  * @file      usart.c
  * @author    Sunbinyuan（EEE2409036@xmu.edu.my）
- * @version   V1.0.0
- * @date      2026-11-12
- * @brief     USART1 调试日志串口初始化(115200-8-N-1, PA9/PA10)
+ * @version   V1.1.0
+ * @date      2026-11-13
+ * @brief     USART1 测试日志串口(115200-8-N-1, PA9/PA10)
  *
  * @note      板载 CH340C 已交叉连接(TXD→PA10, RXD→PA9), 直出 USB。
- *           仅 status_log_task 阻塞调用 HAL_UART_Transmit,
- *           实时任务日志一律走 app_log 队列(设计要求 §5.7)。
- * @history   V1.0.0 首版                                            ---2026-11-12
+ *           GCC newlib通过_write重定向printf, 测试仅在步骤切换时发送。
+ * @history   V1.1.0 增加printf重定向, 改为裸机测试日志        ---2026-11-13
+ *            V1.0.0 首版: RTOS日志串口                       ---2026-11-12
  ******************************************************************************/
 #include "usart.h"
 
 UART_HandleTypeDef huart1;
+
+/*************************************
+ * 函数名称 ： _write
+ * 描述     ： GCC newlib标准输出重定向到USART1, 供printf步骤日志使用
+ * 输入     ： file - 文件描述符(未用); ptr - 数据指针; len - 字节数
+ * 输出     ： 无
+ * 返回     ： 成功返回len, 失败返回-1
+ **************************************/
+int _write(int file, char *ptr, int len)
+{
+    (void)file;
+    if (HAL_UART_Transmit(&huart1, (uint8_t *)ptr, (uint16_t)len,
+                          HAL_MAX_DELAY) != HAL_OK)
+    {
+        return -1;
+    }
+    return len;
+}
 
 /*************************************
  * 函数名称 ： MX_USART1_UART_Init
