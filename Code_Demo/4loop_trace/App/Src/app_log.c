@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "cmsis_os2.h"
+#include "FreeRTOS.h"
+#include "queue.h"
 #include "usart.h"
 #include "app_config.h"
 #include "app_log.h"
@@ -22,6 +24,7 @@
 /* 静态队列资源(§4.3: 运行期禁止动态创建) */
 static osMessageQueueId_t g_log_queue;
 static uint8_t g_log_pool[LOG_QUEUE_LENGTH * sizeof(LogMsg_t)];
+static StaticQueue_t g_log_cb;      /* 控制块与 mq_mem 成对提供 */
 static osMessageQueueAttr_t g_log_attr;
 static uint32_t g_log_dropped;    /* 丢弃计数, 日志自诊断 */
 
@@ -33,6 +36,8 @@ uint8_t app_log_init(void)
 {
     memset(&g_log_attr, 0, sizeof(g_log_attr));
     g_log_attr.name = "log_q";
+    g_log_attr.cb_mem = &g_log_cb;
+    g_log_attr.cb_size = sizeof(g_log_cb);
     g_log_attr.mq_mem = g_log_pool;
     g_log_attr.mq_size = sizeof(g_log_pool);
 

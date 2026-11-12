@@ -21,6 +21,9 @@
 #include <stddef.h>
 #include <string.h>
 #include "cmsis_os2.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "queue.h"
 #include "app_config.h"
 #include "app_safety.h"
 #include "app_vehicle.h"
@@ -32,16 +35,19 @@
  *========================================================================*/
 static osMessageQueueId_t g_sensor_queue;
 static uint8_t  g_sensor_pool[sizeof(TraceSample_t)];
+static StaticQueue_t g_sensor_cb;          /* 队列控制块(必须与 mq_mem 成对) */
 static osMessageQueueAttr_t g_sensor_attr;
 
 static osMessageQueueId_t g_cmd_queue;
 static uint8_t  g_cmd_pool[sizeof(MotorCmd_t)];
+static StaticQueue_t g_cmd_cb;
 static osMessageQueueAttr_t g_cmd_attr;
 
 /*==========================================================================
  *  任务栈与控制块(静态创建)
  *========================================================================*/
 static uint64_t g_motor_stack[256];    /* 2KB(CMSIS栈单位=字节, 256*8) */
+static StaticTask_t g_motor_tcb;       /* 任务控制块(必须与 stack_mem 成对) */
 static osThreadAttr_t g_motor_attr;
 
 /*************************************
@@ -67,6 +73,8 @@ uint8_t app_safety_init(void)
 {
     memset(&g_sensor_attr, 0, sizeof(g_sensor_attr));
     g_sensor_attr.name = "sensor_q";
+    g_sensor_attr.cb_mem = &g_sensor_cb;
+    g_sensor_attr.cb_size = sizeof(g_sensor_cb);
     g_sensor_attr.mq_mem = g_sensor_pool;
     g_sensor_attr.mq_size = sizeof(g_sensor_pool);
     g_sensor_queue = osMessageQueueNew(1U, sizeof(TraceSample_t),
@@ -74,6 +82,8 @@ uint8_t app_safety_init(void)
 
     memset(&g_cmd_attr, 0, sizeof(g_cmd_attr));
     g_cmd_attr.name = "cmd_q";
+    g_cmd_attr.cb_mem = &g_cmd_cb;
+    g_cmd_attr.cb_size = sizeof(g_cmd_cb);
     g_cmd_attr.mq_mem = g_cmd_pool;
     g_cmd_attr.mq_size = sizeof(g_cmd_pool);
     g_cmd_queue = osMessageQueueNew(1U, sizeof(MotorCmd_t), &g_cmd_attr);
@@ -149,6 +159,7 @@ void app_safety_motor_task(void *argument)
 {
     MotorCmd_t cmd;
     uint8_t  have_cmd;
+    uint32_t g_motor_log_div = 0U;   /* 心跳日志分频计数 */
     uint8_t  i;
     VehicleState_t state;
     LogMsg_t log_msg;
@@ -190,7 +201,13 @@ void app_safety_motor_task(void *argument)
             bsp_motor_set_stby(1U);
         }
 
-        /* 心跳日志(非阻塞投递) */
+        /* 心跳日志(非阻塞投递, 100ms 一次与日志任务节拍匹配, 减少丢弃) */
+        g_motor_log_div++;
+        if ( ( g_motor_log_div % ( LOG_TASK_PERIOD_MS / MOTOR_SAFETY_PERIOD_MS ) ) != 0U )
+        {
+            osDelayUntil( osKernelGetTickCount() + MOTOR_SAFETY_PERIOD_MS );
+            continue;
+        }
         log_msg.state = state;
         log_msg.left_duty =
             ( have_cmd != 0U ) ? cmd.duty_permille[MOTOR_ID_LF] : 0;
@@ -217,6 +234,8 @@ uint8_t app_safety_motor_task_create(void)
     memset(&g_motor_attr, 0, sizeof(g_motor_attr));
     g_motor_attr.name = "motor_safety";
     g_motor_attr.priority = osPriorityRealtime;     /* 最高业务优先级 */
+    g_motor_attr.cb_mem = &g_motor_tcb;
+    g_motor_attr.cb_size = sizeof(g_motor_tcb);
     g_motor_attr.stack_mem = g_motor_stack;
     g_motor_attr.stack_size = sizeof(g_motor_stack);
     return ( osThreadNew(app_safety_motor_task, NULL, &g_motor_attr ) != NULL )

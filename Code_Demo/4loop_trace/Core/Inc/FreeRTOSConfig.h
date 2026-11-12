@@ -108,4 +108,11 @@
 #define configKERNEL_INTERRUPT_PRIORITY         ( 15U << 4U )
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY    ( 5U  << 4U )
 
+/*-----------------------------------------------------------
+ * 向量名映射(CubeMX 标准): port.c 的裸函数实现直接顶替向量表符号,
+ * 禁止在 it.c 用包装函数转发 —— 会破坏上下文切换的栈帧协议
+ *----------------------------------------------------------*/
+#define vPortSVCHandler    SVC_Handler
+#define xPortPendSVHandler PendSV_Handler
+
 #endif /* FREERTOS_CONFIG_H */

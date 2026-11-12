@@ -17,6 +17,8 @@
 #include <stddef.h>
 #include <string.h>
 #include "cmsis_os2.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "app_config.h"
 #include "app_types.h"
 #include "app_tasks.h"
@@ -40,6 +42,12 @@ static uint64_t g_sensor_stack[128];    /* 1KB */
 static uint64_t g_ctrl_stack[192];      /* 1.5KB */
 static uint64_t g_ui_stack[128];        /* 1KB */
 static uint64_t g_log_stack[256];       /* 2KB: snprintf+UART 栈耗大 */
+
+/* 任务控制块: cmsis_os2 要求 cb_mem 与 stack_mem 成对, 否则静默返回NULL */
+static StaticTask_t g_sensor_tcb;
+static StaticTask_t g_ctrl_tcb;
+static StaticTask_t g_ui_tcb;
+static StaticTask_t g_log_tcb;
 
 static osThreadAttr_t g_sensor_attr;
 static osThreadAttr_t g_ctrl_attr;
@@ -299,6 +307,8 @@ uint8_t app_tasks_create_all(void)
     memset(&g_sensor_attr, 0, sizeof(g_sensor_attr));
     g_sensor_attr.name = "trace_sensor";
     g_sensor_attr.priority = osPriorityHigh;
+    g_sensor_attr.cb_mem = &g_sensor_tcb;
+    g_sensor_attr.cb_size = sizeof(g_sensor_tcb);
     g_sensor_attr.stack_mem = g_sensor_stack;
     g_sensor_attr.stack_size = sizeof(g_sensor_stack);
     tid = osThreadNew(trace_sensor_task, NULL, &g_sensor_attr);
@@ -307,6 +317,8 @@ uint8_t app_tasks_create_all(void)
     memset(&g_ctrl_attr, 0, sizeof(g_ctrl_attr));
     g_ctrl_attr.name = "trace_ctrl";
     g_ctrl_attr.priority = osPriorityAboveNormal;
+    g_ctrl_attr.cb_mem = &g_ctrl_tcb;
+    g_ctrl_attr.cb_size = sizeof(g_ctrl_tcb);
     g_ctrl_attr.stack_mem = g_ctrl_stack;
     g_ctrl_attr.stack_size = sizeof(g_ctrl_stack);
     tid = osThreadNew(trace_control_task, NULL, &g_ctrl_attr);
@@ -315,6 +327,8 @@ uint8_t app_tasks_create_all(void)
     memset(&g_ui_attr, 0, sizeof(g_ui_attr));
     g_ui_attr.name = "ui";
     g_ui_attr.priority = osPriorityNormal;
+    g_ui_attr.cb_mem = &g_ui_tcb;
+    g_ui_attr.cb_size = sizeof(g_ui_tcb);
     g_ui_attr.stack_mem = g_ui_stack;
     g_ui_attr.stack_size = sizeof(g_ui_stack);
     tid = osThreadNew(ui_task, NULL, &g_ui_attr);
@@ -323,6 +337,8 @@ uint8_t app_tasks_create_all(void)
     memset(&g_log_attr, 0, sizeof(g_log_attr));
     g_log_attr.name = "status_log";
     g_log_attr.priority = osPriorityLow;
+    g_log_attr.cb_mem = &g_log_tcb;
+    g_log_attr.cb_size = sizeof(g_log_tcb);
     g_log_attr.stack_mem = g_log_stack;
     g_log_attr.stack_size = sizeof(g_log_stack);
     tid = osThreadNew(app_log_task, NULL, &g_log_attr);

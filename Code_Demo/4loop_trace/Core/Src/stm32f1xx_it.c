@@ -24,8 +24,6 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 /* FreeRTOS 接管 SVC/PendSV/SysTick 向量(port.c 提供, FreeRTOSConfig 适配) */
-extern void xPortPendSVHandler(void);
-extern void vPortSVCHandler(void);
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -145,15 +143,7 @@ void UsageFault_Handler(void)
 /**
   * @brief This function handles System service call via SWI instruction.
   */
-void SVC_Handler(void)
-{
-  /* USER CODE BEGIN SVCall_IRQn 0 */
-  vPortSVCHandler();
-  /* USER CODE END SVCall_IRQn 0 */
-  /* USER CODE BEGIN SVCall_IRQn 1 */
-
-  /* USER CODE END SVCall_IRQn 1 */
-}
+/* SVC_Handler = vPortSVCHandler(FreeRTOSConfig.h å®æ å°), æ¬æä»¶ä¸å®ä¹ */
 
 /**
   * @brief This function handles Debug monitor.
@@ -171,15 +161,7 @@ void DebugMon_Handler(void)
 /**
   * @brief This function handles Pendable request for system service.
   */
-void PendSV_Handler(void)
-{
-  /* USER CODE BEGIN PendSV_IRQn 0 */
-  xPortPendSVHandler();
-  /* USER CODE END PendSV_IRQn 0 */
-  /* USER CODE BEGIN PendSV_IRQn 1 */
-
-  /* USER CODE END PendSV_IRQn 1 */
-}
+/* PendSV_Handler = xPortPendSVHandler(å®æ å°), è£¸ä¸ä¸æåæ¢ç¦æ­¢åè£ */
 
 /**
   * @brief This function handles System tick timer.
