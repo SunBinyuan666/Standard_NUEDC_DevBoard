@@ -1,0 +1,9 @@
+si SWD
+speed 4000
+device STM32F103VE
+r
+h
+loadfile build/Debug/4loop_trace.hex
+r
+g
+exit
