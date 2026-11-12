@@ -1,16 +1,18 @@
 /*******************************************************************************
  * @file      app_motor_test.c
  * @author    Sunbinyuan（EEE2409036@xmu.edu.my）
- * @version   V1.2.1
+ * @version   V1.2.2
  * @date      2026-11-13
- * @brief     四轮同向差速转向, 再进行短距离前进和后退测试
+ * @brief     四驱原地左右转向, 再进行短距离前进和后退测试
  *
- * @note      上电等待1s; 左转0.8s、停0.5s、右转0.8s、停0.5s;
- *           前进1s、停0.5s、后退1s, 只执行一次。
- *           转向时四轮均正转, 内侧40%/外侧60%, 不让一侧反转。
+ * @note      上电等待1s; 原地左转0.8s、停0.5s、右转0.8s、
+ *           停0.5s; 前进1s、停0.5s、后退1s, 只执行一次。
+ *           左转=左前/左后反转且右前/右后正转, 右转反之。
+ *           转向时四个电机均以40%占空比输出, 不是只驱两轮。
  *           流程结束后四路PWM清零且两个STBY拉低, 不自动重复。
  *
- * @history   V1.2.1 转向改为四轮同向差速, 取消一侧反转     ---2026-11-13
+ * @history   V1.2.2 恢复左右反向的四轮原地转向             ---2026-11-13
+ *            V1.2.1 转向改为四轮同向差速, 取消一侧反转     ---2026-11-13
  *            V1.2.0 改为短距离转向与前后移动测试             ---2026-11-13
  *            V1.0.0 首版: 四路独立与同步非阻塞测试状态机     ---2026-11-13
  ******************************************************************************/
@@ -30,8 +32,6 @@ typedef struct
 
 #define DUTY_FWD       (MOTOR_TEST_DUTY_PERMILLE)
 #define DUTY_REV       (-MOTOR_TEST_DUTY_PERMILLE)
-#define DUTY_INNER     (MOTOR_TEST_INNER_DUTY_PERMILLE)
-#define DUTY_OUTER     (MOTOR_TEST_OUTER_DUTY_PERMILLE)
 #define MOVE_MS        (MOTOR_TEST_MOVE_MS)
 #define TURN_MS        (MOTOR_TEST_TURN_MS)
 #define STOP_MS        (MOTOR_TEST_STOP_MS)
@@ -39,13 +39,13 @@ typedef struct
 static const MotorTestStep_t s_steps[] =
 {
     {{0, 0, 0, 0}, MOTOR_TEST_INITIAL_STOP_MS, 0U, "SAFE WAIT"},
-    /* 四驱左转: 四轮均正转, 左轮40%, 右轮60% */
-    {{DUTY_INNER, DUTY_INNER, DUTY_OUTER, DUTY_OUTER},
-     TURN_MS, 1U, "4WD TURN LEFT"},
+    /* 四驱原地左转: 左前/左后反转, 右前/右后正转 */
+    {{DUTY_REV, DUTY_REV, DUTY_FWD, DUTY_FWD},
+     TURN_MS, 1U, "4WD PIVOT LEFT"},
     {{0, 0, 0, 0}, STOP_MS, 1U, "STOP"},
-    /* 四驱右转: 四轮均正转, 左轮60%, 右轮40% */
-    {{DUTY_OUTER, DUTY_OUTER, DUTY_INNER, DUTY_INNER},
-     TURN_MS, 1U, "4WD TURN RIGHT"},
+    /* 四驱原地右转: 左前/左后正转, 右前/右后反转 */
+    {{DUTY_FWD, DUTY_FWD, DUTY_REV, DUTY_REV},
+     TURN_MS, 1U, "4WD PIVOT RIGHT"},
     {{0, 0, 0, 0}, STOP_MS, 1U, "STOP"},
     {{DUTY_FWD, DUTY_FWD, DUTY_FWD, DUTY_FWD},
      MOVE_MS, 1U, "SHORT FORWARD"},
@@ -116,8 +116,8 @@ void app_motor_test_init(uint32_t now_ms)
     s_step_index = 0U;
     s_step_start_ms = now_ms;
     s_finished = 0U;
-    printf("\r\n4WD DIFFERENTIAL TURN TEST, inner=40%% outer=60%%\r\n");
-    printf("LEFT 0.8s, RIGHT 0.8s, FORWARD 1s, REVERSE 1s, once\r\n");
+    printf("\r\n4WD PIVOT TURN TEST, all motors active at 40%%\r\n");
+    printf("LEFT: L-rev/R-fwd; RIGHT: L-fwd/R-rev; then FWD/REV\r\n");
     motor_test_enter_step(s_step_index);
 }
 
